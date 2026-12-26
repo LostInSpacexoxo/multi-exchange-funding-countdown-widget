@@ -156,3 +156,19 @@ test("unavailable and malformed responses stay isolated", async () => {
   assert.deepEqual(data.errors, ["coinbase", "gateio"]);
   assert.equal(data.rows[0].exchange, "bybit");
 });
+test("Coinbase global public ticker supports the linear USDC perpetual", async () => {
+  nock(/.*/, { badheaders: ["authorization"] })
+    .post(
+      /api\/v2$/,
+      (b) =>
+        b.method === "public/ticker" &&
+        b.params.instrument_name === "BTC_USDC-PERPETUAL",
+    )
+    .reply(200, { result: { funding_8h: 0.0003 } });
+  const {
+    rows: [row],
+  } = await snapshot({ exchanges: ["coinbase"] });
+  assert.equal(row.intervalHours, 8);
+  assert.equal(row.estimated, true);
+  assert.equal(row.rate, 0.0003);
+});

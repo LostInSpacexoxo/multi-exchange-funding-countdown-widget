@@ -4,7 +4,10 @@ import { RestClient as OKX } from "okx-api";
 import { RestClientV2 } from "bitget-api";
 import { RestClient as Gate } from "gateio-api";
 import { UnifiedAPIClient } from "kucoin-api";
-import { CBAdvancedTradeClient } from "coinbase-api";
+import {
+  CBAdvancedTradeClient,
+  CBAdvancedTradeGlobalClient,
+} from "coinbase-api";
 import { DerivativesClient } from "@siebly/kraken-api";
 import { RestClient as Hyperliquid } from "@siebly/hyperliquid-api";
 import { FuturesClient as HTX } from "@siebly/htx-api";
@@ -28,7 +31,7 @@ export function instrument(exchange: Exchange, pair: string) {
     case "kraken":
       return "PF_" + (base === "BTC" ? "XBT" : base) + "USD";
     case "coinbase":
-      return base + "-PERP-INTX";
+      return base + "_USDC-PERPETUAL";
     case "okx":
       return base + "-USDT-SWAP";
     case "gateio":
@@ -138,7 +141,27 @@ export const kucoin: FundingAdapter = async (pair) => {
   );
 };
 export const coinbase: FundingAdapter = async (pair) => {
-  const product_id = instrument("coinbase", pair);
+  const instrument_name = instrument("coinbase", pair);
+  try {
+    const ticker = await new CBAdvancedTradeGlobalClient(
+      {},
+      { timeout: 4700 },
+    ).getTicker({ instrument_name });
+    const step = 8 * HOUR;
+    return quote(
+      ticker.funding_8h ?? ticker.current_funding,
+      8,
+      (Math.floor(Date.now() / step) + 1) * step,
+      true,
+    );
+  } catch {
+    // Older Advanced Trade listings can still expose perpetual details.
+    return coinbaseProduct(pair);
+  }
+};
+async function coinbaseProduct(pair: string) {
+  const product_id = normalizeSymbol(pair).split("/")[0] + "-PERP-INTX";
+
   const product = await new CBAdvancedTradeClient(
     {},
     { timeout: 4700 },
@@ -153,7 +176,7 @@ export const coinbase: FundingAdapter = async (pair) => {
     time > Date.now() ? time : nextHour(),
     !(time > Date.now()),
   );
-};
+}
 export const kraken: FundingAdapter = async (pair) => {
   const { ticker: p } = await new DerivativesClient(
     {},
