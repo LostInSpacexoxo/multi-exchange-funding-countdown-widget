@@ -210,6 +210,7 @@ export async function routeOrder(
         );
       const base = { settle: "usdt", contract: symbol } as const;
       const meta = await new Gate({}, network).getFuturesContract(base);
+      if (meta.name !== symbol) throw new Error();
       const size = contracts(quantity, meta.quanto_multiplier) * (buy ? 1 : -1);
       return numericId(
         (await api.submitFuturesOrder({ ...base, size, price, tif: "gtc" })).id,
@@ -225,6 +226,7 @@ export async function routeOrder(
           await api.cancelOrderById({ orderId: cancel })
         ).data.cancelledOrderIds.includes(cancel);
       const { data } = await new Kucoin({}, network).getSymbol({ symbol });
+      if (data.symbol !== symbol || data.isInverse !== false) throw new Error();
       const size = contracts(quantity, data.multiplier);
       return (
         await api.submitOrder({

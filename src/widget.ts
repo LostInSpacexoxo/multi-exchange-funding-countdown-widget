@@ -313,14 +313,25 @@ export function mountFundingCountdownWidget(
           !Number.isFinite(result.asOf)
         )
           throw new Error();
-        const rows = result.rows.map((row) => {
-          if (
-            !exchanges.includes(row.exchange) ||
-            row.nextFundingTime <= Date.now()
-          )
-            throw new Error();
-          return { ...calculate(row), exchange: row.exchange };
-        });
+        const rows: Row[] = [];
+        for (const row of result.rows) {
+          try {
+            if (
+              !exchanges.includes(row.exchange) ||
+              row.nextFundingTime <= Date.now()
+            )
+              throw new Error();
+            if (
+              row.nextFundingTime > Date.now() + 86400000 ||
+              rows.some((r) => r.exchange === row.exchange)
+            )
+              continue;
+            rows.push({ ...calculate(row), exchange: row.exchange });
+          } catch {
+            continue;
+          }
+        }
+        if (!rows.length) throw new Error();
         data = {
           ...result,
           rows,
@@ -351,7 +362,11 @@ export function mountFundingCountdownWidget(
   app.onclick = (e) => {
     if (!filters.contains(e.target as Node)) filters.open = false;
   };
-  const clock = setInterval(tick, 1000);
+  const clock = setInterval(() => {
+    tick();
+    if (!reload.disabled && clocks.some((c) => c.time <= Date.now()))
+      void refresh();
+  }, 1000);
   const poll = setInterval(
     () => {
       if (!reload.disabled) void refresh();

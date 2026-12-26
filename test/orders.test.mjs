@@ -11,6 +11,8 @@ import {
   cancelOrder,
   exchanges,
 } from "../dist/index.js";
+if (!nock.isActive() || process.env.NOCK_OFF === "true")
+  throw new Error("Offline SDK tests require active network interception");
 nock.disableNetConnect();
 const input = {
   symbol: "BTC/USDT",
@@ -91,8 +93,11 @@ const meta = {
     status: "ok",
     data: [{ contract_code: "BTC-USDT", contract_size: 0.001 }],
   },
-  gateio: { quanto_multiplier: "0.001" },
-  kucoin: { code: "200000", data: { multiplier: 0.001 } },
+  gateio: { name: "BTC_USDT", quanto_multiplier: "0.001" },
+  kucoin: {
+    code: "200000",
+    data: { symbol: "XBTUSDTM", isInverse: false, multiplier: 0.001 },
+  },
   okx: {
     code: "0",
     msg: "",

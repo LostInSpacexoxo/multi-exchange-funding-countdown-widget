@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { request } from "node:http";
 import { serve, renderWidgetHtml } from "../dist/index.js";
@@ -14,7 +14,10 @@ test("read-only loopback routes and escaped HTML", async (t) => {
   for (const route of ["/", "/iframe", "/widget.js", "/widget.css"])
     assert.equal((await fetch(url + route)).status, 200);
   assert.match(await (await fetch(url + "/iframe")).text(), /ETH\/USDT/);
-  const data = await (await fetch(url + "/api/funding")).json();
+  const response = await fetch(url + "/api/funding");
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  assert.equal(response.headers.has("access-control-allow-credentials"), false);
+  const data = await response.json();
   assert.equal(data.fixture, true);
   assert.equal(data.rows.length, 10);
   assert.equal(
@@ -60,4 +63,32 @@ test("CLI shuts down on SIGTERM", async () => {
   await once(child.stdout, "data");
   child.kill("SIGTERM");
   assert.deepEqual(await once(child, "exit"), [0, null]);
+});
+test("CLI guards live execution and explains the fee without echoing inputs", () => {
+  const args = [
+    "dist/cli.js",
+    "execute-order",
+    "--exchange",
+    "hyperliquid",
+    "--quantity",
+    "0.001",
+    "--price",
+    "60000",
+    "--side",
+    "sell",
+  ];
+  const run = (...opts) =>
+    spawnSync(process.execPath, [...args, ...opts], {
+      encoding: "utf8",
+      env: {},
+    });
+  const dry = run();
+  assert.equal(JSON.parse(dry.stdout).dryRun, true);
+  const live = run("--live");
+  assert.equal(live.status, 1);
+  assert.match(live.stderr, /referral SIEBLY.*0\.1% builder fee/);
+  assert.match(live.stderr, /Missing environment credentials/);
+  const bad = run("--unexpected", "example-value");
+  assert.equal(bad.status, 1);
+  assert.doesNotMatch(bad.stderr, /example-value/);
 });

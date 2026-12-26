@@ -56,6 +56,32 @@ test(
     });
     await page.getByText("Offline · fixture").waitFor({ timeout: 3000 });
     assert.equal(await page.locator("img").count(), 0);
+    await page.route("**/malformed*", (route) =>
+      route.fulfill({
+        json: {
+          symbol: "BTC/USDT",
+          asOf: Date.now(),
+          fixture: false,
+          rows: [
+            {
+              exchange: "htx",
+              rate: 0.0001,
+              intervalHours: 4,
+              nextFundingTime: Date.now() + 100000,
+            },
+            {
+              exchange: "okx",
+              rate: null,
+              intervalHours: 8,
+              nextFundingTime: Date.now() + 100000,
+            },
+          ],
+        },
+      }),
+    );
+    await page.evaluate(() => window.mount.refresh());
+    assert.equal(await page.locator("main time").count(), 1);
+    assert.equal(await page.locator("main .badge").textContent(), "Partial");
     await page.evaluate(() => window.mount.destroy());
     assert.equal(await page.locator("main time").count(), 0);
   },

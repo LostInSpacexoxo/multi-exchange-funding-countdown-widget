@@ -44,6 +44,8 @@ export function createFundingServer(
         options.fixture === true || searchParams.get("fixture") === "1";
       if (pathname !== "/api/funding")
         return send(200, renderWidgetHtml({ symbol, fixture }), "text/html");
+      // Public GET only. Script embeds can run on a different local origin.
+      res.setHeader("Access-Control-Allow-Origin", "*");
       let entry = cache.get(symbol);
       if (fixture)
         return send(
@@ -58,7 +60,13 @@ export function createFundingServer(
         entry = { expires: Date.now() + 15000, data: snapshot({ symbol }) };
         cache.set(symbol, entry);
       }
-      send(200, JSON.stringify(await entry.data), "application/json");
+      const data = await entry.data;
+      // Never reuse a snapshot across its first settlement boundary.
+      entry.expires = Math.min(
+        entry.expires,
+        ...data.rows.map((r) => r.nextFundingTime),
+      );
+      send(200, JSON.stringify(data), "application/json");
     } catch {
       send(400, "Invalid request");
     }

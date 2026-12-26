@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import nock from "nock";
 import { snapshot, exchanges, HOUR } from "../dist/index.js";
+if (!nock.isActive() || process.env.NOCK_OFF === "true")
+  throw new Error("Offline SDK tests require active network interception");
 nock.disableNetConnect();
 const time = (Math.floor(Date.now() / HOUR) + 1) * HOUR;
 const rate = "0.0001";
@@ -171,4 +173,33 @@ test("Coinbase global public ticker supports the linear USDC perpetual", async (
   assert.equal(row.intervalHours, 8);
   assert.equal(row.estimated, true);
   assert.equal(row.rate, 0.0003);
+});
+test("HTX and Bybit derive intervals from public metadata when ticker fields are absent", async () => {
+  nock(/.*/)
+    .get(/swap_funding_rate/)
+    .reply(200, {
+      status: "ok",
+      data: { funding_rate: rate, funding_time: time },
+    });
+  nock(/.*/)
+    .get(/swap_historical_funding_rate/)
+    .reply(200, {
+      status: "ok",
+      data: { data: [{ funding_time: time - 2 * HOUR }] },
+    });
+  nock(/.*/)
+    .get(/market\/tickers/)
+    .reply(200, {
+      retCode: 0,
+      result: { list: [{ fundingRate: rate, nextFundingTime: time }] },
+    });
+  nock(/.*/)
+    .get(/instruments-info/)
+    .reply(200, { retCode: 0, result: { list: [{ fundingInterval: 240 }] } });
+  const { rows } = await snapshot({ exchanges: ["htx", "bybit"] });
+  assert.deepEqual(
+    rows.map((r) => r.intervalHours),
+    [2, 4],
+  );
+  assert.equal(rows[0].estimated, true);
 });

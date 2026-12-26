@@ -51,6 +51,7 @@ export function calculate(q: Quote, notionalUsd = 10000) {
   if (
     !Number.isFinite(rate) ||
     Math.abs(rate) > 1 ||
+    !Number.isFinite(intervalHours) ||
     !(intervalHours >= 1 / 60 && intervalHours <= 24) ||
     !Number.isSafeInteger(nextFundingTime) ||
     nextFundingTime <= 0

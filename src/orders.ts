@@ -14,6 +14,7 @@ import { exchanges, normalizeSymbol, type Exchange } from "./core.js";
 import { instrument } from "./adapters.js";
 import { routeOrder } from "./routes.js";
 
+export class OrderError extends Error {}
 export const liveNotice =
   "LIVE: Hyperliquid SDK may set referral SIEBLY and auto-approve a 0.1% builder fee on fills.";
 export const limits = Object.freeze({
@@ -42,14 +43,14 @@ export function planOrder({
   quantity,
 }: OrderInput): Plan {
   if (!exchanges.includes(exchange) || !["buy", "sell"].includes(side))
-    throw new Error("Invalid order");
+    throw new OrderError("Invalid order");
   symbol = normalizeSymbol(symbol);
   // Round up to cents for conservative accounting, including sub-cent orders.
   const cents =
     (units(price) * units(quantity) * 100n + scale * scale - 1n) /
     (scale * scale);
   if (cents > BigInt(limits.orderUsd * 100))
-    throw new Error("Per-order cap exceeded");
+    throw new OrderError("Per-order cap exceeded");
   return {
     exchange,
     symbol,
@@ -69,16 +70,16 @@ function credentials(exchange: Exchange) {
         process.env[k],
     )
   )
-    throw new Error("Disable SDK tracing before live use");
+    throw new OrderError("Disable SDK tracing before live use");
 
   function env(key: string) {
     const value = process.env[exchange.toUpperCase() + "_" + key];
-    if (!value?.trim()) throw new Error("Missing environment credentials");
+    if (!value?.trim()) throw new OrderError("Missing environment credentials");
     return value;
   }
   const hl = exchange === "hyperliquid";
-  const apiKey = env(hl ? "ACCOUNT_ADDRESS" : "API_KEY");
-  const apiSecret = env(hl ? "PRIVATE_KEY" : "API_SECRET");
+  const apiKey = hl ? env("ACCOUNT_ADDRESS") : env("API_KEY");
+  const apiSecret = hl ? env("PRIVATE_KEY") : env("API_SECRET");
   const apiPass = ["kucoin", "okx", "bitget"].includes(exchange)
     ? env("PASSPHRASE")
     : undefined;
@@ -108,7 +109,7 @@ async function withJournal<T>(
     const entries: Entry[] = existsSync(file)
       ? JSON.parse(readFileSync(file, "utf8"))
       : [];
-    if (!Array.isArray(entries)) throw new Error("Invalid journal");
+    if (!Array.isArray(entries)) throw new OrderError("Invalid journal");
     for (const entry of entries) {
       if (
         !validId(entry.id) ||
@@ -117,7 +118,7 @@ async function withJournal<T>(
         !["pending", "open", "cancelled"].includes(entry.status) ||
         entry.plan.notionalUsd !== planOrder(entry.plan).notionalUsd
       )
-        throw new Error("Invalid journal");
+        throw new OrderError("Invalid journal");
     }
     function save() {
       const tmp = file + "." + randomUUID();
@@ -154,9 +155,9 @@ export async function executeOrder(
       today + cents > limits.dayUsd * 100 ||
       spentCents + cents > limits.sessionUsd * 100
     )
-      throw new Error("Aggregate notional cap exceeded");
+      throw new OrderError("Aggregate notional cap exceeded");
     if (entries.filter((e) => e.status !== "cancelled").length >= limits.open)
-      throw new Error("Open order cap exceeded");
+      throw new OrderError("Open order cap exceeded");
     const entry: Entry = {
       id: randomUUID(),
       plan,
@@ -169,13 +170,13 @@ export async function executeOrder(
     spentCents += cents;
     try {
       const id = await routeOrder(plan, auth);
-      if (!validId(id)) throw new Error();
+      if (!validId(id)) throw new OrderError();
       entry.orderId = id;
       entry.status = "open";
       save();
       return { dryRun: false as const, plan, id: entry.id };
     } catch {
-      throw new Error(
+      throw new OrderError(
         "Order unconfirmed. Reconcile the journal before retrying.",
       );
     }
@@ -185,22 +186,22 @@ export async function cancelOrder(
   id: string,
   options: { live?: boolean } = {},
 ) {
-  if (!validId(id)) throw new Error("Invalid journal ID");
+  if (!validId(id)) throw new OrderError("Invalid journal ID");
   if (options.live === true) console.error(liveNotice);
   return withJournal(async (entries, save) => {
     const entry = entries.find((e) => e.id === id);
     if (!entry || entry.status !== "open" || !validId(entry.orderId))
-      throw new Error("No owned open order");
+      throw new OrderError("No owned open order");
     if (options.live !== true) return { dryRun: true, id };
     const plan = planOrder(entry.plan);
     const auth = credentials(plan.exchange);
     if (entry.owner !== identity(auth.apiKey))
-      throw new Error("Different account");
+      throw new OrderError("Different account");
     try {
       const cancelled = await routeOrder(plan, auth, entry.orderId);
-      if (cancelled !== true) throw new Error();
+      if (cancelled !== true) throw new OrderError();
     } catch {
-      throw new Error("Cancellation unconfirmed");
+      throw new OrderError("Cancellation unconfirmed");
     }
     entry.status = "cancelled";
     save();

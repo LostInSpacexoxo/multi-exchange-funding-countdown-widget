@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import nock from "nock";
 import { planOrder, executeOrder } from "../dist/index.js";
+if (!nock.isActive() || process.env.NOCK_OFF === "true")
+  throw new Error("Offline SDK tests require active network interception");
 nock.disableNetConnect();
 test("persisted UTC day notional survives a new process and corrupted journals block orders", async (t) => {
   const home = (process.env.HOME = mkdtempSync(join(tmpdir(), "funding-")));

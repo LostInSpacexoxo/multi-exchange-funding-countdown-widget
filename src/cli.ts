@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { snapshot } from "./adapters.js";
 import { type Exchange, exchanges } from "./core.js";
 import { table, csv } from "./output.js";
-import { planOrder, executeOrder, cancelOrder } from "./orders.js";
+import { planOrder, executeOrder, cancelOrder, OrderError } from "./orders.js";
 import { serve } from "./server.js";
 
 const help = `multi-exchange-funding-countdown-widget
@@ -111,7 +111,11 @@ async function main() {
   }
   throw new Error();
 }
-main().catch(() => {
-  console.error("Command failed. Check options with --help.");
+main().catch((error) => {
+  console.error(
+    error instanceof OrderError
+      ? error.message
+      : "Command failed. Check options with --help.",
+  );
   process.exitCode = 1;
 });
