@@ -14,3 +14,8 @@ Script, iframe and manual mounts show a ticking, responsive comparison with cont
 
 ## Test plan
 Use offline calculator, adapter, widget, CLI, loopback and signed SDK tests. Run typecheck, build, lint, test and package verification. Check the live gate fails closed without RUN_LIVE_TESTS. Do not contact production exchanges or place live orders during development.
+
+## Order scope
+Use base quantity and a decimal limit price, check whole contract conversion against public metadata where needed and reject rounding. Reserve at most $250 per order, $500 per process, $1,000 per UTC day and three outstanding journal entries. Keep uncertain submissions reserved. Bind cancellation to both a local ID and the original credential identity.
+
+Use Coinbase Global Derivatives for linear USDC perpetuals, with a legacy Advanced Trade public product fallback for quotes. Mark synthesized UTC boundaries as estimated. Kraken's comparison uses the hourly rate change boundary for continuous funding.
