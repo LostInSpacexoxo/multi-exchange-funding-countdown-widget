@@ -9,6 +9,7 @@ const { name } = JSON.parse(readFileSync("package.json", "utf8"));
 function run(cmd, args, cwd = dir) {
   return execFileSync(cmd, args, {
     cwd,
+    env: { ...process.env, npm_config_cache: join(dir, "cache") },
     encoding: "utf8",
     maxBuffer: 10_000_000,
   });
@@ -55,8 +56,6 @@ try {
     "--ignore-scripts",
     "--no-audit",
     "--no-fund",
-    "--cache",
-    join(dir, "cache"),
     archive,
     "typescript@5",
     "@types/node@22",
